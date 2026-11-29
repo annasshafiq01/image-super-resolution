@@ -1,0 +1,24 @@
+experiment_name: srnet_x4
+output_dir: checkpoints/srnet_x4
+scale: 4
+
+model:
+  name: srnet
+  num_feats: 64
+  num_blocks: 8
+  bicubic_skip: true
+
+data:
+  train_dir: data/DIV2K_train_patches   # made by src/datasets/prepare_patches.py
+  val_dir: data/DIV2K_valid_HR
+  hr_patch_size: 192     # LR patch = 48x48
+  val_patch_size: 256    # divisible by 4
+  repeat: 1              # the patch folder already holds tens of thousands of patches
+
+train:
+  epochs: 10             # first cautious run: check the time per epoch, then raise if you can
+  batch_size: 16
+  lr: 0.0002
+  min_lr: 0.000001
+  num_workers: 2
+  seed: 42
