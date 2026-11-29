@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Image Super-Resolution</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="hero">
+    <h1>Image Super-Resolution</h1>
+    <p>Upload a low-resolution image and a neural network trained from scratch will enlarge it.</p>
+    <span id="serverStatus" class="pill">Checking server...</span>
+  </header>
+
+  <main>
+    <div id="alert" class="alert" role="alert" hidden>
+      <span id="alertText"></span>
+      <button id="alertClose" type="button" aria-label="Dismiss message">&times;</button>
+    </div>
+
+    <section class="card" id="uploadCard">
+      <label id="dropzone" class="dropzone" tabindex="0">
+        <input id="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
+        <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>
+        </svg>
+        <strong>Drop an image here, or click to browse</strong>
+        <small id="limits">PNG, JPEG, WEBP or BMP</small>
+      </label>
+
+      <div id="previewPanel" class="preview-panel" hidden>
+        <img id="previewImg" alt="Preview of the selected image">
+        <div class="preview-meta">
+          <p id="fileName" class="file-name"></p>
+          <p id="fileInfo" class="muted"></p>
+          <fieldset class="scale-picker">
+            <legend>Upscale factor</legend>
+            <div id="scaleOptions" class="segmented"></div>
+          </fieldset>
+          <div class="actions">
+            <button id="enhanceBtn" class="btn primary" type="button">Enhance image</button>
+            <button id="resetBtn" class="btn ghost" type="button">Choose another</button>
+          </div>
+          <p id="busyNote" class="muted" hidden>Enhancing... larger images can take several seconds on a CPU.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" id="resultCard" hidden>
+      <h2>Result</h2>
+      <p class="muted">Drag the divider (or use the left and right arrow keys) to compare.</p>
+
+      <div id="compare" class="compare" tabindex="0" role="slider"
+           aria-label="Before and after comparison" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+        <img id="afterImg" alt="Enhanced image" draggable="false">
+        <div class="before-wrap"><img id="beforeImg" alt="Original image" draggable="false"></div>
+        <span class="tag tag-before">Original</span>
+        <span class="tag tag-after">Enhanced</span>
+        <div class="handle"><span class="knob">&#8596;</span></div>
+      </div>
+
+      <label class="toggle">
+        <input type="checkbox" id="pixelToggle"> Show the original as raw pixels (no browser smoothing)
+      </label>
+
+      <dl class="stats">
+        <div><dt>Original size</dt><dd id="statOriginal">-</dd></div>
+        <div><dt>Enhanced size</dt><dd id="statEnhanced">-</dd></div>
+        <div><dt>Processing time</dt><dd id="statTime">-</dd></div>
+        <div><dt>Scale / device</dt><dd id="statMeta">-</dd></div>
+      </dl>
+
+      <a id="downloadBtn" class="btn primary" download>Download enhanced image</a>
+
+      <p class="note">
+        The network adds detail that looks plausible given what it learned from training images.
+        That detail is a reconstruction, not recovered ground truth, so do not rely on it where exact accuracy matters.
+      </p>
+    </section>
+  </main>
+
+  <footer>SRNet: residual CNN with sub-pixel convolution, trained from scratch on DIV2K.</footer>
+  <script src="app.js"></script>
+</body>
+</html>
