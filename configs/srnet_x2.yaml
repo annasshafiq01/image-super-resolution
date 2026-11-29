@@ -1,0 +1,24 @@
+experiment_name: srnet_x2
+output_dir: checkpoints/srnet_x2
+scale: 2
+
+model:
+  name: srnet
+  num_feats: 64
+  num_blocks: 8
+  bicubic_skip: true
+
+data:
+  train_dir: data/DIV2K_train_HR
+  val_dir: data/DIV2K_valid_HR
+  hr_patch_size: 96      # must be divisible by scale
+  val_patch_size: 256    # center crop of each validation image
+  repeat: 5              # random crops per training image per epoch
+
+train:
+  epochs: 30
+  batch_size: 16
+  lr: 0.0002
+  min_lr: 0.000001
+  num_workers: 2
+  seed: 42

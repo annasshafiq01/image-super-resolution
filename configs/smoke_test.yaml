@@ -1,0 +1,25 @@
+# Tiny CPU run to check the whole pipeline on your laptop (uses data/sample).
+experiment_name: smoke_test
+output_dir: checkpoints/smoke_test
+scale: 2
+
+model:
+  name: srnet
+  num_feats: 16
+  num_blocks: 2
+  bicubic_skip: true
+
+data:
+  train_dir: data/sample
+  val_dir: data/sample
+  hr_patch_size: 96
+  val_patch_size: 96
+  repeat: 4
+
+train:
+  epochs: 3
+  batch_size: 4
+  lr: 0.0002
+  min_lr: 0.000001
+  num_workers: 0
+  seed: 42
