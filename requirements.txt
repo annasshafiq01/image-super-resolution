@@ -1,0 +1,10 @@
+numpy
+opencv-python
+pillow
+matplotlib
+scikit-image
+pyyaml
+tqdm
+fastapi
+uvicorn
+python-multipart
