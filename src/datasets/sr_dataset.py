@@ -6,6 +6,8 @@ import torch
 from PIL import Image
 from torch.utils.data import Dataset
 
+from src.datasets.degradations import degrade
+
 IMG_EXTENSIONS = {".png", ".jpg", ".jpeg", ".bmp"}
 
 
@@ -16,7 +18,8 @@ class SRDataset(Dataset):
     Eval mode:  deterministic center crop, no augmentation.
     """
 
-    def __init__(self, image_dir, scale=2, hr_patch_size=96, train=True, repeat=1):
+    def __init__(self, image_dir, scale=2, hr_patch_size=96, train=True, repeat=1,
+                 degradation=None):
         if hr_patch_size % scale != 0:
             raise ValueError("hr_patch_size must be divisible by scale")
 
@@ -29,6 +32,8 @@ class SRDataset(Dataset):
         self.scale = scale
         self.hr_patch_size = hr_patch_size
         self.train = train
+        # dict of degradation settings (see degradations.py); None = clean bicubic only
+        self.degradation = degradation
         # In train mode, each image is visited `repeat` times per epoch
         # (each visit gives a different random crop).
         self.repeat = repeat if train else 1
@@ -44,8 +49,11 @@ class SRDataset(Dataset):
         if self.train:
             hr = self._augment(hr)
 
-        lr_size = self.hr_patch_size // self.scale
-        lr = hr.resize((lr_size, lr_size), Image.Resampling.BICUBIC)
+        if self.train and self.degradation is not None:
+            lr = degrade(hr, self.scale, self.degradation)
+        else:
+            lr_size = self.hr_patch_size // self.scale
+            lr = hr.resize((lr_size, lr_size), Image.Resampling.BICUBIC)
 
         return self._to_tensor(lr), self._to_tensor(hr)
 

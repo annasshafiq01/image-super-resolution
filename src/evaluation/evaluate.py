@@ -1,6 +1,7 @@
 import argparse
 import csv
 import json
+import random
 from pathlib import Path
 
 import matplotlib
@@ -8,6 +9,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from PIL import Image
 
+from src.datasets.degradations import degrade
 from src.evaluation.metrics import psnr, ssim
 from src.inference.predictor import SuperResolver, pil_to_tensor
 
@@ -53,6 +55,9 @@ def main():
     parser.add_argument("--num_comparisons", type=int, default=6)
     parser.add_argument("--crop", type=int, default=192, help="zoom crop size (HR pixels)")
     parser.add_argument("--tile", type=int, default=128)
+    parser.add_argument("--degrade", action="store_true",
+                        help="damage the LR inputs (blur, noise, JPEG, pixelation) with a fixed seed")
+    parser.add_argument("--seed", type=int, default=0, help="seed for --degrade (same seed = same damage)")
     args = parser.parse_args()
 
     sr_engine = SuperResolver(args.checkpoint)
@@ -68,6 +73,7 @@ def main():
     out_dir = Path(args.out_dir)
     (out_dir / "comparisons").mkdir(parents=True, exist_ok=True)
     rows = []
+    rng = random.Random(args.seed)
 
     for i, path in enumerate(paths):
         hr = Image.open(path).convert("RGB")
@@ -75,7 +81,10 @@ def main():
         hr = hr.crop((0, 0, w - w % scale, h - h % scale))   # size divisible by scale
         w, h = hr.size
 
-        lr = hr.resize((w // scale, h // scale), Image.Resampling.BICUBIC)
+        if args.degrade:
+            lr = degrade(hr, scale, rng=rng)
+        else:
+            lr = hr.resize((w // scale, h // scale), Image.Resampling.BICUBIC)
         bicubic = lr.resize((w, h), Image.Resampling.BICUBIC)
         sr = sr_engine.enhance(lr, tile=args.tile)
 
@@ -105,6 +114,7 @@ def main():
     mean = lambda key: sum(r[key] for r in rows) / n
     summary = {
         "num_images": n,
+        "degraded_inputs": bool(args.degrade),
         "scale": scale,
         "bicubic_psnr": mean("bicubic_psnr"),
         "sr_psnr": mean("sr_psnr"),

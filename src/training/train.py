@@ -107,6 +107,7 @@ def main():
     parser.add_argument("--val_dir")
     parser.add_argument("--output_dir")
     parser.add_argument("--resume", action="store_true", help="continue from last.pth")
+    parser.add_argument("--init_from", help="start from the model weights of an existing checkpoint (fine-tuning)")
     args = parser.parse_args()
 
     cfg = yaml.safe_load(open(args.config))
@@ -121,7 +122,8 @@ def main():
     out_dir = Path(cfg["output_dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    train_ds = SRDataset(d["train_dir"], scale, d["hr_patch_size"], train=True, repeat=d["repeat"])
+    train_ds = SRDataset(d["train_dir"], scale, d["hr_patch_size"], train=True, repeat=d["repeat"],
+                        degradation=d.get("degradation"))
     val_ds = SRDataset(d["val_dir"], scale, d["val_patch_size"], train=False)
     workers = t["num_workers"]
     loader_kw = dict(num_workers=workers, pin_memory=device.type == "cuda",
@@ -134,6 +136,12 @@ def main():
     model_kw = {k: v for k, v in cfg["model"].items() if k != "name"}
     model = build_model(cfg["model"]["name"], scale=scale, **model_kw).to(device)
     print(f"Model parameters: {sum(p.numel() for p in model.parameters()):,}")
+    if d.get("degradation") is not None:
+        print("Training with degraded LR inputs (blur, noise, JPEG, pixelation)")
+    if args.init_from:
+        init = torch.load(args.init_from, map_location=device)
+        model.load_state_dict(init["model_state"])
+        print(f"Fine-tuning: model weights initialized from {args.init_from}")
 
     criterion = nn.L1Loss()
     optimizer = optim.Adam(model.parameters(), lr=t["lr"])

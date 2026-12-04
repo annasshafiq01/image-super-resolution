@@ -1,0 +1,30 @@
+# Fine-tune the clean x4 model on damaged LR inputs (use with --init_from).
+experiment_name: srnet_x4_robust
+output_dir: checkpoints/srnet_x4_robust
+scale: 4
+
+model:
+  name: srnet
+  num_feats: 64
+  num_blocks: 8
+  bicubic_skip: true
+
+data:
+  train_dir: data/DIV2K_train_patches   # made by src/datasets/prepare_patches.py
+  val_dir: data/DIV2K_valid_HR          # validation stays clean, for comparison with the old model
+  hr_patch_size: 192
+  val_patch_size: 256
+  repeat: 1
+  degradation:                          # probabilities of each kind of damage
+    blur_prob: 0.4
+    pixelate_prob: 0.15
+    noise_prob: 0.4
+    jpeg_prob: 0.5
+
+train:
+  epochs: 10
+  batch_size: 16
+  lr: 0.0001                            # lower than the first run, because we start from trained weights
+  min_lr: 0.000001
+  num_workers: 2
+  seed: 42
