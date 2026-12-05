@@ -14,21 +14,22 @@ from src.inference.predictor import SuperResolver
 logger = logging.getLogger("sr-api")
 logging.basicConfig(level=logging.INFO)
 
-resolvers = {}   # scale -> SuperResolver, filled at startup
+resolvers = {}   # mode -> {scale: SuperResolver}, filled at startup
 
 
 @asynccontextmanager
 async def lifespan(app):
-    for scale, path in config.CHECKPOINTS.items():
-        if not path.exists():
-            logger.info("No checkpoint for x%d (%s), skipping", scale, path)
-            continue
-        resolver = SuperResolver(path)
-        if resolver.scale != scale:
-            logger.warning("%s is a x%d model, expected x%d: skipping", path, resolver.scale, scale)
-            continue
-        resolvers[scale] = resolver
-        logger.info("Loaded x%d model on %s", scale, resolver.device)
+    for mode, by_scale in config.CHECKPOINTS.items():
+        for scale, path in by_scale.items():
+            if not path.exists():
+                logger.info("No checkpoint for %s x%d (%s), skipping", mode, scale, path)
+                continue
+            resolver = SuperResolver(path)
+            if resolver.scale != scale:
+                logger.warning("%s is a x%d model, expected x%d: skipping", path, resolver.scale, scale)
+                continue
+            resolvers.setdefault(mode, {})[scale] = resolver
+            logger.info("Loaded %s x%d model on %s", mode, scale, resolver.device)
     if not resolvers:
         logger.warning("No checkpoints found. Put best.pth in checkpoints/srnet_x2/")
     yield
@@ -38,13 +39,22 @@ async def lifespan(app):
 app = FastAPI(title="Image Super-Resolution API", lifespan=lifespan)
 
 
+def _first_resolver():
+    for by_scale in resolvers.values():
+        for resolver in by_scale.values():
+            return resolver
+    return None
+
+
 @app.get("/api/health")
 def health():
-    device = next(iter(resolvers.values())).device.type if resolvers else None
+    first = _first_resolver()
+    available = {mode: sorted(by_scale) for mode, by_scale in resolvers.items()}
     return {
         "status": "ok",
-        "available_scales": sorted(resolvers),
-        "device": device,
+        "available": available,
+        "available_scales": sorted({s for scales in available.values() for s in scales}),
+        "device": first.device.type if first else None,
         "max_input_side": config.MAX_INPUT_SIDE,
         "max_upload_mb": config.MAX_UPLOAD_BYTES // (1024 * 1024),
     }
@@ -68,12 +78,15 @@ def _read_image(upload):
 # Plain `def` (not async): FastAPI runs it in a worker thread, so the heavy
 # neural-network computation does not freeze the server for other requests.
 @app.post("/api/enhance")
-def enhance(file: UploadFile = File(...), scale: int = Form(2)):
-    if scale not in resolvers:
-        available = sorted(resolvers)
-        if not available:
-            raise HTTPException(503, "No model is loaded on the server.")
-        raise HTTPException(400, f"x{scale} is not available. Available scales: {available}.")
+def enhance(file: UploadFile = File(...), scale: int = Form(2), mode: str = Form("standard")):
+    if not resolvers:
+        raise HTTPException(503, "No model is loaded on the server.")
+    if mode not in resolvers:
+        raise HTTPException(400, f"Mode '{mode}' is not available. Available modes: {sorted(resolvers)}.")
+    if scale not in resolvers[mode]:
+        raise HTTPException(
+            400, f"x{scale} is not available in {mode} mode. Available scales: {sorted(resolvers[mode])}.")
+    resolver = resolvers[mode][scale]
 
     img = _read_image(file)
     width, height = img.size
@@ -86,7 +99,7 @@ def enhance(file: UploadFile = File(...), scale: int = Form(2)):
 
     try:
         start = time.perf_counter()
-        result = resolvers[scale].enhance(img, tile=config.TILE)
+        result = resolver.enhance(img, tile=config.TILE)
         elapsed = time.perf_counter() - start
 
         buffer = io.BytesIO()
@@ -98,10 +111,11 @@ def enhance(file: UploadFile = File(...), scale: int = Form(2)):
     encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
     return {
         "scale": scale,
+        "mode": mode,
         "original": {"width": width, "height": height},
         "enhanced": {"width": result.width, "height": result.height},
         "processing_time_s": round(elapsed, 2),
-        "device": resolvers[scale].device.type,
+        "device": resolver.device.type,
         "enhanced_image": f"data:image/png;base64,{encoded}",
     }
 

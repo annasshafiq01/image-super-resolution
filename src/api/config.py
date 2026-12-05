@@ -2,10 +2,18 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# One checkpoint per scale factor. A scale is offered to users only if its file exists.
+# mode -> {scale: checkpoint}. A mode or scale is offered only if its file exists.
+#   standard: trained on clean bicubic-downscaled images
+#   robust  : the standard model fine-tuned on blurred, noisy, JPEG-compressed and pixelated inputs
 CHECKPOINTS = {
-    2: ROOT / "checkpoints" / "srnet_x2" / "best.pth",
-    4: ROOT / "checkpoints" / "srnet_x4" / "best.pth",
+    "standard": {
+        2: ROOT / "checkpoints" / "srnet_x2" / "best.pth",
+        4: ROOT / "checkpoints" / "srnet_x4" / "best.pth",
+    },
+    "robust": {
+        2: ROOT / "checkpoints" / "srnet_x2_robust" / "best.pth",
+        4: ROOT / "checkpoints" / "srnet_x4_robust" / "best.pth",
+    },
 }
 
 FRONTEND_DIR = ROOT / "frontend"

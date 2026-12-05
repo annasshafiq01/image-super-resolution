@@ -7,6 +7,7 @@
     dropzone: $("dropzone"), fileInput: $("fileInput"), limits: $("limits"),
     previewPanel: $("previewPanel"), previewImg: $("previewImg"),
     fileName: $("fileName"), fileInfo: $("fileInfo"), scaleOptions: $("scaleOptions"),
+    modeOptions: $("modeOptions"), modeHint: $("modeHint"),
     enhanceBtn: $("enhanceBtn"), resetBtn: $("resetBtn"), busyNote: $("busyNote"),
     resultCard: $("resultCard"), compare: $("compare"), beforeImg: $("beforeImg"), afterImg: $("afterImg"),
     pixelToggle: $("pixelToggle"), downloadBtn: $("downloadBtn"),
@@ -23,7 +24,7 @@
     resultUrl: null,
     width: 0,
     height: 0,
-    limits: { maxSide: 800, maxMb: 10, scales: [] },
+    limits: { maxSide: 800, maxMb: 10, scales: [], modes: {} },
   };
 
   /* ---------- messages ---------- */
@@ -43,15 +44,43 @@
   }
 
   /* ---------- server info ---------- */
-  function renderScales(available) {
+  const MODE_INFO = {
+    standard: { label: "Standard", hint: "Best for clean images." },
+    robust: { label: "Robust", hint: "Better for noisy, compressed or blocky images. Slightly less sharp on clean ones." },
+  };
+
+  function selectedMode() {
+    return (document.querySelector('input[name="mode"]:checked') || {}).value;
+  }
+  function selectedScale() {
+    return (document.querySelector('input[name="scale"]:checked') || {}).value;
+  }
+
+  function renderScales(available, preferred) {
+    const pick = available.includes(preferred) ? preferred : available[0];
     let html = "";
-    [2, 4].forEach((s, i) => {
+    [2, 4].forEach((s) => {
       const ok = available.includes(s);
-      const checked = ok && !html.includes("checked") ? "checked" : "";
-      html += `<input type="radio" name="scale" id="scale${s}" value="${s}" ${ok ? "" : "disabled"} ${checked}>` +
-              `<label for="scale${s}" title="${ok ? "" : "No model trained for this factor yet"}">${s}x${ok ? "" : " (soon)"}</label>`;
+      html += `<input type="radio" name="scale" id="scale${s}" value="${s}" ${ok ? "" : "disabled"} ${s === pick ? "checked" : ""}>` +
+              `<label for="scale${s}" title="${ok ? "" : "No model trained for this factor in this mode"}">${s}x${ok ? "" : " (n/a)"}</label>`;
     });
     els.scaleOptions.innerHTML = html;
+  }
+
+  function onModeChange() {
+    const mode = selectedMode();
+    els.modeHint.textContent = mode && MODE_INFO[mode] ? MODE_INFO[mode].hint : "";
+    renderScales(state.limits.modes[mode] || [], Number(selectedScale()));
+  }
+
+  function renderModes() {
+    const names = Object.keys(state.limits.modes);
+    els.modeOptions.innerHTML = names.map((m, i) =>
+      `<input type="radio" name="mode" id="mode_${m}" value="${m}" ${i === 0 ? "checked" : ""}>` +
+      `<label for="mode_${m}">${MODE_INFO[m] ? MODE_INFO[m].label : m}</label>`).join("");
+    els.modeOptions.querySelectorAll('input[name="mode"]').forEach((input) =>
+      input.addEventListener("change", onModeChange));
+    onModeChange();
   }
 
   async function loadHealth() {
@@ -59,8 +88,9 @@
       const res = await fetch("/api/health");
       if (!res.ok) throw new Error("bad status");
       const h = await res.json();
-      state.limits = { maxSide: h.max_input_side, maxMb: h.max_upload_mb, scales: h.available_scales };
-      renderScales(h.available_scales);
+      state.limits = { maxSide: h.max_input_side, maxMb: h.max_upload_mb,
+                       scales: h.available_scales, modes: h.available };
+      renderModes();
       els.limits.textContent =
         `PNG, JPEG, WEBP or BMP. Up to ${h.max_upload_mb} MB, longest side at most ${h.max_input_side}px.`;
       if (h.available_scales.length === 0) {
@@ -68,13 +98,16 @@
         els.status.className = "pill bad";
         showError("The server has no trained model. Put best.pth in checkpoints/srnet_x2/ and restart it.");
       } else {
-        els.status.textContent = `Ready: ${h.available_scales.map((s) => s + "x").join(", ")} on ${h.device}`;
+        const summary = Object.entries(h.available)
+          .map(([m, s]) => `${m} ${s.map((x) => x + "x").join("/")}`).join(", ");
+        els.status.textContent = `Ready: ${summary} on ${h.device}`;
         els.status.className = "pill ok";
       }
     } catch (err) {
       els.status.textContent = "Server unreachable";
       els.status.className = "pill bad";
-      renderScales([]);
+      state.limits.modes = {};
+      renderModes();
       showError("Cannot reach the server. Make sure uvicorn is running, then reload this page.");
     }
   }
@@ -168,12 +201,14 @@
   async function enhance() {
     if (!state.file) return;
     clearError();
-    const scale = (document.querySelector('input[name="scale"]:checked') || {}).value;
-    if (!scale) { showError("No upscale factor is available."); return; }
+    const scale = selectedScale();
+    const mode = selectedMode();
+    if (!scale || !mode) { showError("No model is available for this selection."); return; }
 
     const form = new FormData();
     form.append("file", state.file);
     form.append("scale", scale);
+    form.append("mode", mode);
 
     setBusy(true);
     try {
@@ -209,11 +244,11 @@
     els.statOriginal.textContent = `${data.original.width} x ${data.original.height}`;
     els.statEnhanced.textContent = `${data.enhanced.width} x ${data.enhanced.height}`;
     els.statTime.textContent = `${data.processing_time_s.toFixed(2)} s`;
-    els.statMeta.textContent = `${data.scale}x / ${data.device.toUpperCase()}`;
+    els.statMeta.textContent = `${data.scale}x, ${data.mode}, ${data.device.toUpperCase()}`;
 
     const base = state.file.name.replace(/\.[^.]+$/, "");
     els.downloadBtn.href = state.resultUrl;
-    els.downloadBtn.download = `${base}_x${data.scale}.png`;
+    els.downloadBtn.download = `${base}_x${data.scale}_${data.mode}.png`;
 
     els.resultCard.hidden = false;
     els.resultCard.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -250,6 +285,6 @@
   });
 
   /* ---------- start ---------- */
-  renderScales([]);
+  renderScales([], 2);
   loadHealth();
 })();
